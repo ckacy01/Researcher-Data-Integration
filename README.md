@@ -1,148 +1,144 @@
 # Researcher Data Integration
 
-A Spring Boot backend application that automates the integration of researcher profiles and published articles from Google Scholar into a university's research database.
+Spring Boot backend that automates the integration of researcher profiles and published articles from Google Scholar into a university's research database, using [SerpAPI](https://serpapi.com/).
 
-## Overview
+![Java](https://img.shields.io/badge/Java-17-ED8B00?style=flat&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-6DB33F?style=flat&logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)
+![Maven](https://img.shields.io/badge/Maven-C71A36?style=flat&logo=apachemaven&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green?style=flat)
 
-This project solves the problem of manual data entry and tracking in academic institutions, which is time-consuming and prone to errors. It automates the retrieval and integration of academic data from Google Scholar using SerpAPI, enabling efficient updates to institutional research databases without manual intervention.
+## Problem
 
-The system facilitates real-time access to publication metrics (e.g., citations, h-index), supporting:
-- Faculty evaluations
-- Research funding decisions
-- Institutional rankings improvements
+Tracking researchers and their publications by hand is slow and error-prone. Data goes stale, entries get duplicated, and the numbers used for faculty evaluations, funding decisions and institutional rankings are only as good as the last manual update.
+
+## Solution
+
+This service retrieves author profiles and article metadata from Google Scholar through SerpAPI and stores them in the institution's PostgreSQL database on demand, with validation and duplicate checks, so the data can be refreshed with a single API call instead of manual capture.
 
 ## Features
 
-- **Author Profile Integration**: Retrieve researcher profiles from Google Scholar
-- **Article Importation**: Automated import of published articles with metadata
-- **Batch Processing**: Import articles for multiple researchers simultaneously
-- **Duplicate Prevention**: Smart checking to avoid duplicate entries
-- **Citation Tracking**: Automatic extraction of citation counts
-- **RESTful API**: Clean REST endpoints for easy integration
-- **Error Handling**: Comprehensive exception handling for API limits, network issues, and database operations
-- **Transaction Management**: Safe database operations with Spring transactions
+- **Author profile retrieval:** name, affiliations, citation count and h-index.
+- **Article import:** publications with metadata (title, authors, date, abstract, link, keywords, citations).
+- **Batch import:** import articles for several researchers in one request.
+- **Duplicate prevention:** articles already stored are detected and not inserted again.
+- **REST API:** simple endpoints to trigger imports and query stored data.
+- **Error handling:** dedicated exceptions for API key problems, SerpAPI failures, missing authors, validation and database errors.
+- **Transactions:** database writes run inside Spring transactions.
 
-## Technologies
+## Tech stack
 
-- **Language**: Java
-- **Framework**: Spring Boot 
-- **Database**: PostgreSQL with JPA/Hibernate
-- **Connection Pool**: HikariCP
-- **JSON Parsing**: Jackson
-- **HTTP Client**: Spring RestTemplate
-- **Build Tool**: Maven
-- **External API**: [SerpAPI](https://serpapi.com/) (Google Scholar integration)
+| Area | Technology |
+|---|---|
+| Language | Java 17 |
+| Framework | Spring Boot |
+| Database | PostgreSQL, JPA/Hibernate, HikariCP |
+| HTTP client | Spring RestTemplate |
+| JSON | Jackson |
+| Build | Maven |
+| External API | [SerpAPI](https://serpapi.com/) (Google Scholar) |
 
-## Prerequisites
+## Architecture
 
-Before you begin, ensure you have the following installed:
+```
+Client ──► REST Controller ──► Service layer ──► SerpAPI (Google Scholar)
+                                   │
+                                   └──► Repository (JPA) ──► PostgreSQL
+```
 
-- Java 17 or higher
+The controller validates input and delegates to the services. The services call SerpAPI, map the response to entities and persist new records through the repository.
+
+## Getting started
+
+### Prerequisites
+
+- Java 17+
 - Maven 3.6+
 - PostgreSQL 12+
-- SerpAPI account and API key ([Get one here](https://serpapi.com/))
+- A SerpAPI account and API key
 
-## Getting Started
-
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/ckacy01/Researcher-Data-Integration.git
 cd Researcher-Data-Integration
-git checkout sprint3
 ```
 
-### 2. Configure PostgreSQL
-
-Create a PostgreSQL database:
+### 2. Create the database
 
 ```sql
 CREATE DATABASE researcher_db;
 ```
 
-### 3. Configure Application Properties
+### 3. Configure the application
 
-Update `src/main/resources/application.properties`:
+Edit `src/main/resources/application.properties`. Keep secrets in environment variables, never in the repository:
 
 ```properties
-# Database Configuration
+# Database
 spring.datasource.url=jdbc:postgresql://localhost:5432/researcher_db
-spring.datasource.username=your_username
-spring.datasource.password=your_password
+spring.datasource.username=${DB_USER}
+spring.datasource.password=${DB_PASSWORD}
 spring.datasource.driver-class-name=org.postgresql.Driver
 
-# JPA/Hibernate Configuration
+# JPA / Hibernate (ddl-auto=update is for development only)
 spring.jpa.hibernate.ddl-auto=update
 spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
 
-# SerpAPI Configuration
-serpapi.key=your_serpapi_key_here
+# SerpAPI
+serpapi.key=${SERPAPI_KEY}
 serpapi.base-url=https://serpapi.com/search
 ```
 
-### 4. Build and Run
+Then export the variables before running:
 
-Using Maven:
+```bash
+export DB_USER=your_username
+export DB_PASSWORD=your_password
+export SERPAPI_KEY=your_serpapi_key
+```
+
+### 4. Build and run
 
 ```bash
 mvn clean install
 mvn spring-boot:run
 ```
 
-Or using your IDE:
-- Import as Maven project
-- Run the main application class
+The API starts on `http://localhost:8080`.
 
-The application will start on `http://localhost:8080`
+## API reference
 
-## API Endpoints
+### `GET /api/article/articles`
 
-### Get All Articles
-
-Retrieves all articles stored in the database.
-
-```http
-GET http://localhost:8080/api/article/articles
-```
-
-**Response**: `200 OK`
+Returns all articles stored in the database. **Response:** `200 OK`
 
 ```json
 [
   {
     "id": "abc123",
-    "title": "Deep Learning for Computer Vision",
-    "authors": "Andrew Ng, Geoffrey Hinton",
+    "title": "Example Paper Title",
+    "authors": "Jane Doe, John Smith",
     "publicationDate": "2020-01-01",
     "abstractText": "This paper presents...",
     "link": "https://scholar.google.com/...",
-    "keywords": "deep, learning, vision",
-    "citedBy": 1250,
-    "researcherName": "Andrew Ng"
+    "keywords": "keyword1, keyword2",
+    "citedBy": 120,
+    "researcherName": "Jane Doe"
   }
 ]
 ```
 
-### Import Articles
+### `POST /api/article/import`
 
-Imports articles for specified researchers from Google Scholar.
-
-```http
-POST http://localhost:8080/api/article/import
-Content-Type: application/json
-```
-
-**Request Body**:
+Imports articles for the given researchers from Google Scholar. **Response:** `201 Created`
 
 ```json
 {
-  "researchers": ["Andrew Ng", "Geoffrey Hinton"],
+  "researchers": ["Jane Doe", "John Smith"],
   "articlesPerResearcher": 3
 }
 ```
-
-**Response**: `201 CREATED`
 
 ```json
 {
@@ -151,142 +147,91 @@ Content-Type: application/json
   "totalResearchers": 2,
   "articlesPerResearcher": 3,
   "totalArticlesImported": 6,
-  "articles": [...]
+  "articles": [ ... ]
 }
 ```
 
-### Get Author Profile
-
-Retrieves author information from Google Scholar.
-
-```http
-GET http://localhost:8080/api/author/{authorId}
-```
-
-**Response**: `200 OK`
-
-```json
-{
-  "name": "Andrew Ng",
-  "affiliations": "Stanford University",
-  "email": "ang@cs.stanford.edu",
-  "citedBy": 150000,
-  "hIndex": 120
-}
-```
-
-## Testing with cURL
-
-### Import Articles Example
+Try it:
 
 ```bash
 curl -X POST http://localhost:8080/api/article/import \
   -H "Content-Type: application/json" \
-  -d '{
-    "researchers": ["Andrew Ng", "Yann LeCun"],
-    "articlesPerResearcher": 5
-  }'
+  -d '{"researchers": ["Jane Doe"], "articlesPerResearcher": 5}'
 ```
 
-### Get All Articles Example
+### `GET /api/author/{authorId}`
 
-```bash
-curl -X GET http://localhost:8080/api/article/articles
+Returns an author's profile from Google Scholar. **Response:** `200 OK`
+
+```json
+{
+  "name": "Jane Doe",
+  "affiliations": "Example University",
+  "citedBy": 1500,
+  "hIndex": 20
+}
 ```
 
-## Database Schema
+## Validation rules
 
-### Articles Table
+- The researchers list cannot be empty, and names cannot be null or blank.
+- `articlesPerResearcher` must be between 1 and 20.
+- The SerpAPI key must be configured before any request.
 
-| Column           | Type         | Description                          |
-|------------------|--------------|--------------------------------------|
-| id               | VARCHAR(255) | Primary Key (SerpAPI result ID)      |
-| title            | VARCHAR(500) | Article title                        |
-| authors          | TEXT         | Comma-separated list of authors      |
-| publication_date | DATE         | Publication date                     |
-| abstract_text    | TEXT         | Article abstract or snippet          |
-| link             | VARCHAR(500) | URL to the article                   |
-| keywords         | VARCHAR(255) | Extracted keywords                   |
-| cited_by         | INTEGER      | Number of citations                  |
-| researcher_name  | VARCHAR(255) | Associated researcher name           |
+## Error handling
 
-## 🏗Project Structure
+Exceptions are handled globally and returned with an appropriate HTTP status and message.
+
+| Exception | Cause |
+|---|---|
+| `ApiKeyException` | Missing or invalid SerpAPI key |
+| `AuthorNotFoundException` | Author not found in Google Scholar |
+| `ExternalApiException` | Communication error with SerpAPI (including rate limits) |
+| `DatabaseException` | Database operation failure |
+| `ValidationException` | Invalid input parameters |
+
+## Database schema
+
+**`articles`**
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | VARCHAR(255) | Primary key (SerpAPI result ID) |
+| `title` | VARCHAR(500) | Article title |
+| `authors` | TEXT | Comma-separated authors |
+| `publication_date` | DATE | Publication date |
+| `abstract_text` | TEXT | Abstract or snippet |
+| `link` | VARCHAR(500) | Article URL |
+| `keywords` | VARCHAR(255) | Extracted keywords |
+| `cited_by` | INTEGER | Citation count |
+| `researcher_name` | VARCHAR(255) | Associated researcher |
+
+## Project structure
 
 ```
 src/main/java/org/technoready/researcherdataintegration/
-├── config/
-│   ├── DatabaseConfiguration.java
-│   └── ScholarApiConfiguration.java
-├── controller/
-│   └── ArticleController.java
-├── dto/
-│   ├── ArticleResponseDTO.java
-│   ├── ImportRequestDTO.java
-│   └── ImportResponseDTO.java
-├── entity/
-│   ├── Article.java
-│   └── Author.java
-├── exception/
-│   ├── ApiKeyException.java
-│   ├── AuthorNotFoundException.java
-│   ├── DatabaseException.java
-│   ├── ExternalApiException.java
-│   └── ValidationException.java
-├── repository/
-│   └── ArticleRepository.java
-└── service/
-    ├── ArticleService.java
-    └── AuthorService.java
+├── config/       DatabaseConfiguration, ScholarApiConfiguration
+├── controller/   ArticleController
+├── dto/          ArticleResponseDTO, ImportRequestDTO, ImportResponseDTO
+├── entity/       Article, Author
+├── exception/    ApiKeyException, AuthorNotFoundException, DatabaseException,
+│                 ExternalApiException, ValidationException
+├── repository/   ArticleRepository
+└── service/      ArticleService, AuthorService
 ```
-
-## Error Handling
-
-The application includes comprehensive error handling:
-
-- **ApiKeyException**: Invalid or missing SerpAPI key
-- **AuthorNotFoundException**: Author not found in Google Scholar
-- **DatabaseException**: Database operation failures
-- **ExternalApiException**: SerpAPI communication errors
-- **ValidationException**: Invalid input parameters
-
-All exceptions are handled globally and return appropriate HTTP status codes with error messages.
-
-## Validation Rules
-
-- Researchers list cannot be empty
-- Articles per researcher must be between 1 and 20
-- Researcher names cannot be null or empty
-- API key must be configured before making requests
 
 ## Logging
 
-The application uses SLF4J with Logback for comprehensive logging:
-
-- INFO: General operation flow
-- DEBUG: Detailed API calls and responses
-- WARN: Non-critical issues (duplicates, missing data)
-- ERROR: Critical failures with stack traces
+SLF4J with Logback: `INFO` for the operation flow, `DEBUG` for API calls, `WARN` for non-critical issues such as duplicates or missing data, and `ERROR` for failures with stack traces.
 
 ## Documentation
 
-For more detailed information, see:
-- [Technical Report](docs/technical-report.pdf) - Comprehensive documentation on Google Scholar API integration
+- [Technical report](docs/technical-report.pdf): Google Scholar and SerpAPI integration details.
 
-## Authors
+## Author
 
-**Jorge Armando Avila Carrillo** | NAOID: 3310
+**Jorge Avila**, Software Engineer · [LinkedIn](https://www.linkedin.com/in/jorgeavilacarrillo/) · [GitHub](https://github.com/ckacy01)
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- [SerpAPI](https://serpapi.com/) for providing the Google Scholar API integration
-- Spring Boot community for excellent documentation
-- PostgreSQL team for the robust database system
-
-
----
-
-**Note**: Remember to keep your SerpAPI key secure and never commit it to version control. Use environment variables or secure configuration management in production environments.
+MIT License. See the `LICENSE` file for details.
